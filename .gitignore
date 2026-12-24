@@ -1,0 +1,24 @@
+cat << 'EOF' > .gitignore
+# Dependencies
+node_modules
+.pnp
+.pnp.*
+
+# Build outputs
+dist
+dist-ssr
+*.local
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Editor & OS files
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+EOF
