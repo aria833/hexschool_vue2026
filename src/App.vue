@@ -5,7 +5,10 @@ import { ref, computed, onMounted } from "vue";
 const API_BASE = import.meta.env.VITE_API_BASE;
 const API_PATH = import.meta.env.VITE_API_PATH;
 
+// 判斷是否登入
 const isAuth = ref(false);
+
+// 帳號密碼
 const formData = ref({
   username: "",
   password: "",
@@ -14,6 +17,7 @@ const formData = ref({
 const products = ref([]);
 const tempProduct = ref(null);
 
+// 把主圖跟附圖合併在一起
 const allImages = computed(() => {
   if (!tempProduct.value) return [];
   const list = [];
@@ -26,6 +30,8 @@ const allImages = computed(() => {
   return list;
 });
 
+// 打登入API
+// API: /v2/admin/signin
 const handleSubmit = async () => {
   try {
     const response = await axios.post(
@@ -34,6 +40,7 @@ const handleSubmit = async () => {
     );
 
     const { token, expired } = response.data;
+
     document.cookie = `hexToken=${token}; path=/; expires=${new Date(expired).toUTCString()};`;
     axios.defaults.headers.common.Authorization = token;
 
@@ -44,6 +51,8 @@ const handleSubmit = async () => {
   }
 };
 
+// 取得產品列表
+// API: /v2/api/{api_path}/admin/products
 const getProducts = async () => {
   try {
     const response = await axios.get(
@@ -55,9 +64,11 @@ const getProducts = async () => {
   }
 };
 
+// 確認是否已經登入
+// API: /v2/api/user/check
 const checkLogin = async () => {
   try {
-    // 取得token
+    // 從 cookie 中取得token
     const token = document.cookie
       .split("; ")
       .find((row) => row.startsWith("hexToken="))
@@ -75,10 +86,12 @@ const checkLogin = async () => {
   }
 };
 
+// 渲染完成後呼叫 checkLogin()
 onMounted(() => checkLogin());
 </script>
 
 <template>
+  <!--尚未登入時的介面-->
   <div v-if="!isAuth" class="container login">
     <div class="row justify-content-center">
       <h1 class="h3 mb-3 font-weight-normal">請先登入</h1>
@@ -116,6 +129,7 @@ onMounted(() => checkLogin());
     <p class="mt-5 mb-3 text-muted">&copy; 2026~∞ - 六角學院</p>
   </div>
 
+  <!--已登入時的介面-->
   <template v-else>
     <div class="container">
       <div class="row py-3">
