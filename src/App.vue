@@ -74,8 +74,7 @@ const checkLogin = async () => {
       .find((row) => row.startsWith("hexToken="))
       ?.split("=")[1];
 
-    if (!token) true;
-
+    if (!token) return;
     axios.defaults.headers.common.Authorization = token;
 
     await axios.post(`${API_BASE}/api/user/check`);
