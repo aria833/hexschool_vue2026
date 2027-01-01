@@ -5,7 +5,7 @@ import AppFooter from "./components/AppFooter.vue";
 import axios from "axios";
 import { ref, computed, onMounted, useTemplateRef } from "vue";
 
-import { Modal } from "bootstrap";
+import { Modal, Toast } from "bootstrap";
 
 const API_BASE = import.meta.env.VITE_API_BASE;
 const API_PATH = import.meta.env.VITE_API_PATH;
@@ -44,6 +44,17 @@ const productModalRef = useTemplateRef("productModalRef");
 let productModal = null;
 const isSubmitting = ref(false);
 
+const toastRef = useTemplateRef("toastRef");
+let toastInstance = null;
+const toastMessage = ref("");
+const toastType = ref("success"); // "success" | "danger" | "warning"
+
+const showToast = (message, type = "success") => {
+  toastMessage.value = message || "操作完成";
+  toastType.value = type;
+  toastInstance?.show();
+};
+
 // 把主圖跟附圖合併在一起
 const allImages = computed(() => {
   if (!tempProduct.value) return [];
@@ -74,7 +85,7 @@ const handleSubmit = async () => {
     await getProducts();
     isAuth.value = true;
   } catch (error) {
-    console.log(error.response?.data?.message);
+    showToast(error.response?.data?.message || "登入失敗", "danger");
   }
 };
 
@@ -87,7 +98,7 @@ const getProducts = async () => {
     );
     products.value = response.data.products;
   } catch (error) {
-    console.log(error.response?.data?.message);
+    showToast(error.response?.data?.message || "取得產品列表失敗", "danger");
   }
 };
 
@@ -107,12 +118,12 @@ const updateProduct = async () => {
     }
 
     const response = await axios[apiMethod](url, { data: product });
-    console.log(response.data.message);
+    showToast(response.data.message || "儲存成功", "success");
 
     productModal.hide();
     await getProducts();
   } catch (error) {
-    console.log(error.response?.data?.message);
+    howToast(error.response?.data?.message || "儲存失敗", "danger");
   } finally {
     isSubmitting.value = false;
   }
@@ -124,12 +135,12 @@ const deleteProduct = async () => {
     const response = await axios.delete(
       `${API_BASE}/api/${API_PATH}/admin/product/${tempProduct.value.id}`,
     );
-    console.log(response.data.message);
+    showToast(response.data.message || "刪除成功", "success");
 
     productModal.hide();
     await getProducts();
   } catch (error) {
-    console.log(error.response?.data?.message);
+    showToast(error.response?.data?.message || "刪除失敗", "danger");
   } finally {
     isSubmitting.value = false;
   }
@@ -154,7 +165,10 @@ const checkAdmin = async () => {
   } catch (error) {
     document.cookie = `hexToken=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT;`;
     delete axios.defaults.headers.common.Authorization;
-    console.log(error.response?.data?.message);
+    showToast(
+      error.response?.data?.message || "驗證已過期，請重新登入",
+      "warning",
+    );
   }
 };
 
@@ -173,7 +187,10 @@ onMounted(() => {
   productModal = new Modal(productModalRef.value, {
     keyboard: false,
   });
-  checkLogin();
+  toastInstance = new Toast(toastRef.value, {
+    delay: 1000,
+  });
+  checkAdmin();
 });
 </script>
 
@@ -503,6 +520,31 @@ onMounted(() => {
               儲存
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div
+      class="toast-container position-fixed bottom-0 end-0 p-3"
+      style="z-index: 1090"
+    >
+      <div
+        ref="toastRef"
+        class="toast align-items-center border-0"
+        :class="`text-bg-${toastType}`"
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+      >
+        <div class="d-flex">
+          <div class="toast-body">{{ toastMessage }}</div>
+          <button
+            type="button"
+            class="btn-close btn-close-white me-2 m-auto"
+            data-bs-dismiss="toast"
+            aria-label="Close"
+          ></button>
         </div>
       </div>
     </div>
