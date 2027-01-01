@@ -3,7 +3,9 @@ import AppHeader from "./components/AppHeader.vue";
 import AppFooter from "./components/AppFooter.vue";
 
 import axios from "axios";
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, useTemplateRef } from "vue";
+
+import { Modal } from "bootstrap";
 
 const API_BASE = import.meta.env.VITE_API_BASE;
 const API_PATH = import.meta.env.VITE_API_PATH;
@@ -17,8 +19,30 @@ const formData = ref({
   password: "",
 });
 
+const defaultProduct = {
+  title: "",
+  category: "",
+  origin_price: 0,
+  price: 0,
+  unit: "",
+  description: "",
+  content: "",
+  is_enabled: 0,
+  imageUrl: "",
+  imagesUrl: [],
+};
 const products = ref([]);
-const tempProduct = ref(null);
+const tempProduct = ref({ ...defaultProduct });
+const modalType = ref("");
+const modalTitle = computed(() => {
+  if (modalType.value === "edit") return "編輯";
+  if (modalType.value === "delete") return "刪除";
+  return "新增";
+});
+
+const productModalRef = useTemplateRef("productModalRef");
+let productModal = null;
+const isSubmitting = ref(false);
 
 // 把主圖跟附圖合併在一起
 const allImages = computed(() => {
@@ -67,9 +91,53 @@ const getProducts = async () => {
   }
 };
 
+const updateProduct = async () => {
+  isSubmitting.value = true;
+  try {
+    const product = {
+      ...tempProduct.value,
+      imagesUrl: tempProduct.value.imagesUrl.filter((url) => url !== ""),
+    };
+    let apiMethod = "post";
+    let url = `${API_BASE}/api/${API_PATH}/admin/product`;
+
+    if (modalType.value === "edit") {
+      apiMethod = "put";
+      url = `${API_BASE}/api/${API_PATH}/admin/product/${tempProduct.value.id}`;
+    }
+
+    const response = await axios[apiMethod](url, { data: product });
+    console.log(response.data.message);
+
+    productModal.hide();
+    await getProducts();
+  } catch (error) {
+    console.log(error.response?.data?.message);
+  } finally {
+    isSubmitting.value = false;
+  }
+};
+
+const deleteProduct = async () => {
+  isSubmitting.value = true;
+  try {
+    const response = await axios.delete(
+      `${API_BASE}/api/${API_PATH}/admin/product/${tempProduct.value.id}`,
+    );
+    console.log(response.data.message);
+
+    productModal.hide();
+    await getProducts();
+  } catch (error) {
+    console.log(error.response?.data?.message);
+  } finally {
+    isSubmitting.value = false;
+  }
+};
+
 // 確認是否已經登入
 // API: /v2/api/user/check
-const checkLogin = async () => {
+const checkAdmin = async () => {
   try {
     // 從 cookie 中取得token
     const token = document.cookie
@@ -84,12 +152,29 @@ const checkLogin = async () => {
     await getProducts();
     isAuth.value = true;
   } catch (error) {
+    document.cookie = `hexToken=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT;`;
+    delete axios.defaults.headers.common.Authorization;
     console.log(error.response?.data?.message);
   }
 };
 
+const openModal = (type, item = {}) => {
+  modalType.value = type;
+  tempProduct.value = {
+    ...defaultProduct,
+    ...item,
+    imagesUrl: [...(item.imagesUrl ?? [])],
+  };
+  productModal.show();
+};
+
 // 渲染完成後呼叫 checkLogin()
-onMounted(() => checkLogin());
+onMounted(() => {
+  productModal = new Modal(productModalRef.value, {
+    keyboard: false,
+  });
+  checkLogin();
+});
 </script>
 
 <template>
@@ -136,140 +221,292 @@ onMounted(() => checkLogin());
     <!--已登入時的介面-->
     <div v-else>
       <div class="container">
-        <div class="row py-3">
-          <div class="col-md-6">
-            <h2>產品列表</h2>
-            <table class="table table-hover mt-4">
-              <thead>
-                <tr>
-                  <th width="150">產品名稱</th>
-                  <th width="120">原價</th>
-                  <th width="120">售價</th>
-                  <th width="150">是否啟用</th>
-                  <th width="120">查看細節</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="product in products" :key="product.id">
-                  <td width="150">{{ product.title }}</td>
-                  <td width="120">
-                    {{ product.origin_price }}
-                  </td>
-                  <td width="120" class="text-danger">
-                    {{ product.price }}
-                  </td>
-                  <td width="150">
-                    <span class="text-success" v-if="product.is_enabled"
-                      >啟用</span
-                    >
-                    <span v-else>未啟用</span>
-                  </td>
-                  <td width="120">
-                    <button
-                      type="button"
-                      class="btn btn-primary"
-                      @click="tempProduct = product"
-                    >
-                      查看細節
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <p class="mt-5">
-              目前有 <span>{{ products.length }}</span> 項產品
-            </p>
-          </div>
-          <div class="col-md-6">
-            <h2 class="mb-4">產品細節</h2>
-            <template v-if="tempProduct">
-              <div class="card mb-3">
-                <div
-                  id="carouselExampleIndicators"
-                  class="carousel slide card-img-top"
-                >
-                  <div class="carousel-indicators">
-                    <button
-                      v-for="(img, index) in allImages"
-                      :key="'ind-' + index"
-                      type="button"
-                      data-bs-target="#carouselExampleIndicators"
-                      :data-bs-slide-to="index"
-                      :class="{ active: index === 0 }"
-                      :aria-current="index === 0 ? 'true' : undefined"
-                      :aria-label="`Slide ${index + 1}`"
-                    ></button>
-                  </div>
-                  <div class="carousel-inner rounded">
-                    <div
-                      v-for="(img, index) in allImages"
-                      :key="'img-' + index"
-                      :class="['carousel-item', { active: index === 0 }]"
-                    >
-                      <img
-                        :src="img"
-                        class="d-block w-100 primary-image"
-                        :alt="`${tempProduct.title} 圖片 ${index + 1}`"
-                      />
-                    </div>
-                  </div>
+        <h2>產品列表</h2>
+        <div class="text-end">
+          <button
+            type="button"
+            class="btn btn-primary"
+            @click="openModal('new')"
+          >
+            新增產品
+          </button>
+        </div>
+        <table class="table table-hover mt-4">
+          <thead>
+            <tr>
+              <th width="120">類別</th>
+              <th width="150">產品名稱</th>
+              <th width="120">原價</th>
+              <th width="120">售價</th>
+              <th width="150">是否啟用</th>
+              <th width="120">編輯</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="product in products" :key="product.id">
+              <td width="150">{{ product.category }}</td>
+              <th scope="row">{{ product.title }}</th>
+              <td width="120">
+                {{ product.origin_price }}
+              </td>
+              <td width="120" class="text-danger">
+                {{ product.price }}
+              </td>
+              <td width="150">
+                <span class="text-success" v-if="product.is_enabled">啟用</span>
+                <span v-else class="text-danger">未啟用</span>
+              </td>
+              <td width="120">
+                <div class="btn-group">
                   <button
-                    class="carousel-control-prev"
                     type="button"
-                    data-bs-target="#carouselExampleIndicators"
-                    data-bs-slide="prev"
+                    class="btn btn-outline-primary btn-sm"
+                    @click="openModal('edit', product)"
                   >
-                    <span
-                      class="carousel-control-prev-icon"
-                      aria-hidden="true"
-                    ></span>
-                    <span class="visually-hidden">Previous</span>
+                    編輯
                   </button>
                   <button
-                    class="carousel-control-next"
                     type="button"
-                    data-bs-target="#carouselExampleIndicators"
-                    data-bs-slide="next"
+                    class="btn btn-outline-danger btn-sm"
+                    @click="openModal('delete', product)"
                   >
-                    <span
-                      class="carousel-control-next-icon"
-                      aria-hidden="true"
-                    ></span>
-                    <span class="visually-hidden">Next</span>
+                    刪除
                   </button>
                 </div>
-                <div class="card-body">
-                  <h5 class="card-title">
-                    {{ tempProduct.title }}
-                    <span class="badge bg-danger rounded-pill ms-2">{{
-                      tempProduct.category
-                    }}</span>
-                  </h5>
-                  <p class="card-text">{{ tempProduct.description }}</p>
-                  <p class="card-text">{{ tempProduct.content }}</p>
-                  <p class="card-text">數量：{{ tempProduct.num }}</p>
-                  <div class="d-flex align-items-center">
-                    <p class="card-text me-2 text-danger fs-4 mb-0">
-                      {{ tempProduct.price }}
-                    </p>
-                    <p class="card-text text-secondary mb-0">
-                      <del>{{ tempProduct.origin_price }}</del>
-                    </p>
-                    元 / {{ tempProduct.unit }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="mt-5">
+          目前有 <span>{{ products.length }}</span> 項產品
+        </p>
+      </div>
+    </div>
+
+    <!-- Modal -->
+    <div
+      id="productModal"
+      ref="productModalRef"
+      class="modal fade"
+      tabindex="-1"
+      aria-labelledby="productModalLabel"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog modal-xl">
+        <div class="modal-content border-0">
+          <!-- 刪除時標題列為紅色，其餘為黑色：動態 class -->
+          <div
+            class="modal-header text-white"
+            :class="modalType === 'delete' ? 'bg-danger' : 'bg-dark'"
+          >
+            <h5 id="productModalLabel" class="modal-title">
+              <span>{{ modalTitle }}</span>
+            </h5>
+            <!-- data-bs-dismiss="modal"：Bootstrap 內建的關閉功能 -->
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+              aria-label="Close"
+            ></button>
+          </div>
+
+          <div class="modal-body">
+            <p v-if="modalType === 'delete'" class="fs-4">
+              確認要刪除
+              <span class="text-danger">{{ tempProduct.title }}</span> 嗎？
+            </p>
+            <div v-else class="row">
+              <div class="col-sm-4">
+                <div class="mb-2">
+                  <div class="mb-3">
+                    <label for="imageUrl" class="form-label"
+                      >輸入圖片網址</label
+                    >
+                    <input
+                      id="imageUrl"
+                      type="text"
+                      class="form-control"
+                      placeholder="請輸入圖片連結"
+                      v-model="tempProduct.imageUrl"
+                    />
+                  </div>
+                  <img class="img-fluid" :src="tempProduct.imageUrl" alt="" />
+                </div>
+
+                <!-- 步驟 7：副圖 -->
+                <div
+                  class="mb-2"
+                  v-for="(url, index) in tempProduct.imagesUrl"
+                  :key="index"
+                >
+                  <div class="mb-3">
+                    <label class="form-label" :for="`images${index}`">
+                      副圖網址{{ index + 1 }}
+                    </label>
+                    <input
+                      :id="`images${index}`"
+                      type="text"
+                      class="form-control"
+                      placeholder="請輸入圖片連結"
+                      v-model="tempProduct.imagesUrl[index]"
+                    />
+                  </div>
+                  <img class="img-fluid" :src="url" alt="" />
+                </div>
+                <div
+                  v-if="
+                    tempProduct.imagesUrl === 0 ||
+                    tempProduct.imagesUrl[tempProduct.imagesUrl.length - 1]
+                  "
+                >
+                  <button
+                    class="btn btn-outline-primary btn-sm d-block w-100"
+                    @click="tempProduct.imagesUrl.push('')"
+                  >
+                    新增圖片
+                  </button>
+                </div>
+                <div v-if="tempProduct.imagesUrl.length > 0">
+                  <button
+                    class="btn btn-outline-danger btn-sm d-block w-100"
+                    @click="tempProduct.imagesUrl.pop()"
+                  >
+                    刪除圖片
+                  </button>
+                </div>
+              </div>
+              <div class="col-sm-8">
+                <div class="mb-3">
+                  <label for="title" class="form-label">標題</label>
+                  <input
+                    id="title"
+                    type="text"
+                    class="form-control"
+                    placeholder="請輸入標題"
+                    v-model="tempProduct.title"
+                  />
+                </div>
+
+                <div class="row">
+                  <div class="mb-3 col-md-6">
+                    <label for="category" class="form-label">分類</label>
+                    <input
+                      id="category"
+                      type="text"
+                      class="form-control"
+                      placeholder="請輸入分類"
+                      v-model="tempProduct.category"
+                    />
+                  </div>
+                  <div class="mb-3 col-md-6">
+                    <label for="unit" class="form-label">單位</label>
+                    <input
+                      id="unit"
+                      type="text"
+                      class="form-control"
+                      placeholder="請輸入單位"
+                      v-model="tempProduct.unit"
+                    />
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="mb-3 col-md-6">
+                    <label for="origin_price" class="form-label">原價</label>
+                    <input
+                      id="origin_price"
+                      type="number"
+                      min="0"
+                      class="form-control"
+                      placeholder="請輸入原價"
+                      v-model="tempProduct.origin_price"
+                    />
+                  </div>
+                  <div class="mb-3 col-md-6">
+                    <label for="price" class="form-label">售價</label>
+                    <input
+                      id="price"
+                      type="number"
+                      min="0"
+                      class="form-control"
+                      placeholder="請輸入售價"
+                      v-model="tempProduct.price"
+                    />
+                  </div>
+                </div>
+                <hr />
+
+                <div class="mb-3">
+                  <label for="description" class="form-label">產品描述</label>
+                  <textarea
+                    id="description"
+                    class="form-control"
+                    placeholder="請輸入產品描述"
+                    v-model="tempProduct.description"
+                  ></textarea>
+                </div>
+                <div class="mb-3">
+                  <label for="content" class="form-label">說明內容</label>
+                  <textarea
+                    id="content"
+                    class="form-control"
+                    placeholder="請輸入說明內容"
+                    v-model="tempProduct.content"
+                  ></textarea>
+                </div>
+                <div class="mb-3">
+                  <div class="form-check">
+                    <input
+                      id="is_enabled"
+                      class="form-check-input"
+                      type="checkbox"
+                      v-model="tempProduct.is_enabled"
+                      :true-value="1"
+                      :false-value="1"
+                    />
+                    <label class="form-check-label" for="is_enabled"
+                      >是否啟用</label
+                    >
                   </div>
                 </div>
               </div>
-              <!--             <template v-for="url in tempProduct.imagesUrl" :key="url">
-              <img :src="url" alt="副圖" class="images me-2 rounded">
-            </template> -->
-            </template>
-            <template v-else>
-              <p class="text-secondary">請選擇一個商品查看</p>
-            </template>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-outline-secondary"
+              data-bs-dismiss="modal"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              class="btn btn-danger"
+              data-bs-dismiss="modal"
+              v-if="modalType === 'delete'"
+              :disabled="isSubmitting"
+              @click="deleteProduct"
+            >
+              刪除
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              data-bs-dismiss="modal"
+              v-else
+              :disabled="isSubmitting"
+              @click="updateProduct"
+            >
+              儲存
+            </button>
           </div>
         </div>
       </div>
     </div>
+
     <AppFooter brand="Product" :year="2026" class="mt-auto" />
   </div>
 </template>
